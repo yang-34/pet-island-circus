@@ -30,6 +30,14 @@ public final class 资源加载器 {
 		return 读取或空("assets/banner.png");
 	}
 
+	public static Image 舞台背景(boolean 深色) {
+		return 读取或空(深色 ? "assets/stage_bg_dark.png" : "assets/stage_bg_light.png");
+	}
+
+	public static Image 奖杯图标() {
+		return 读取或空("assets/trophy.png");
+	}
+
 	public static Image 宠物头像(宠物 宠物) {
 		return 读取或空(宠物头像路径(宠物));
 	}

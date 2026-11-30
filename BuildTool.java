@@ -76,7 +76,7 @@ public class BuildTool {
 		清单.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
 		清单.getMainAttributes().put(Attributes.Name.MAIN_CLASS, "SwingMain");
 		清单.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_TITLE, "Pet Island Circus");
-		清单.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_VERSION, "1.0.0");
+		清单.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_VERSION, "2.0.0");
 
 		try (OutputStream 输出 = Files.newOutputStream(JAR路径);
 				JarOutputStream JAR = new JarOutputStream(输出, 清单)) {

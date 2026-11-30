@@ -101,7 +101,7 @@ jobs:
             --main-class SwingMain \
             --java-options "-Dfile.encoding=UTF-8" \
             --add-modules java.desktop,java.logging \
-            --app-version 1.0.0 \
+            --app-version 2.0.0 \
             --dest dist/native \
             --icon assets/icon.png
           then
@@ -115,7 +115,7 @@ jobs:
               --main-class SwingMain \
               --java-options "-Dfile.encoding=UTF-8" \
               --add-modules java.desktop,java.logging \
-              --app-version 1.0.0 \
+              --app-version 2.0.0 \
               --dest dist/native
           fi
           tar -C dist/native -czf dist/PetIslandCircus-linux-x64.tar.gz PetIslandCircus
@@ -142,7 +142,7 @@ jobs:
             "--main-class", "SwingMain",
             "--java-options", "-Dfile.encoding=UTF-8",
             "--add-modules", "java.desktop,java.logging",
-            "--app-version", "1.0.0",
+            "--app-version", "2.0.0",
             "--dest", "dist/native"
           ) + $iconArgs
           & jpackage @jpackageArgs
@@ -183,7 +183,7 @@ jobs:
             --main-class SwingMain \
             --java-options "-Dfile.encoding=UTF-8" \
             --add-modules java.desktop,java.logging \
-            --app-version 1.0.0 \
+            --app-version 2.0.0 \
             --dest dist/native \
             --mac-package-identifier com.petisland.circus \
             "${ICON_ARGS[@]}"
