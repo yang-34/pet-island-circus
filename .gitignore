@@ -1,0 +1,14 @@
+bin/
+dist/
+build/
+.DS_Store
+*.class
+宠物岛存档.txt
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.settings/
+.classpath
+.project

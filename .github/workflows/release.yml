@@ -1,0 +1,233 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag, for example v1.0.0'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: code/yj28
+
+jobs:
+  build-universal:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build universal JAR
+        run: java BuildTool.java
+
+      - name: Verify universal JAR and CLI
+        run: |
+          set -euo pipefail
+          jar tf dist/PetIslandCircus-universal.jar | grep -q '^assets/icon.png$'
+          jar tf dist/PetIslandCircus-universal.jar | grep -q '^assets/banner.png$'
+          jar tf dist/PetIslandCircus-universal.jar | grep -q '^assets/pets/chameleon.png$'
+          printf 'F\n' | java -Djava.awt.headless=true -jar dist/PetIslandCircus-universal.jar --cli | tee /tmp/cli.out
+          grep -q '赛季总结' /tmp/cli.out
+
+      - name: Headless self-check against JAR resources
+        run: |
+          set -euo pipefail
+          mkdir -p build/selfcheck
+          javac --release 17 -encoding UTF-8 -cp dist/PetIslandCircus-universal.jar -d build/selfcheck SelfCheck.java
+          cd build/selfcheck
+          java -Djava.awt.headless=true -cp "$OLDPWD/dist/PetIslandCircus-universal.jar:$PWD" SelfCheck
+
+      - name: Upload universal JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: universal-jar
+          path: code/yj28/dist/PetIslandCircus-universal.jar
+          if-no-files-found: error
+
+  package-native:
+    needs: build-universal
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: PetIslandCircus-linux-x64.tar.gz
+            file: PetIslandCircus-linux-x64.tar.gz
+          - os: windows-latest
+            artifact: PetIslandCircus-windows-x64.zip
+            file: PetIslandCircus-windows-x64.zip
+          - os: macos-latest
+            artifact: PetIslandCircus-macos-arm64.dmg
+            file: PetIslandCircus-macos-arm64.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Download universal JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: universal-jar
+          path: code/yj28/build/jpackage-input
+
+      - name: Package Linux app-image
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/native
+          if ! jpackage \
+            --type app-image \
+            --name PetIslandCircus \
+            --input build/jpackage-input \
+            --main-jar PetIslandCircus-universal.jar \
+            --main-class SwingMain \
+            --java-options "-Dfile.encoding=UTF-8" \
+            --add-modules java.desktop,java.logging \
+            --app-version 1.0.0 \
+            --dest dist/native \
+            --icon assets/icon.png
+          then
+            echo "Linux icon packaging failed; retrying without icon"
+            rm -rf dist/native/PetIslandCircus
+            jpackage \
+              --type app-image \
+              --name PetIslandCircus \
+              --input build/jpackage-input \
+              --main-jar PetIslandCircus-universal.jar \
+              --main-class SwingMain \
+              --java-options "-Dfile.encoding=UTF-8" \
+              --add-modules java.desktop,java.logging \
+              --app-version 1.0.0 \
+              --dest dist/native
+          fi
+          tar -C dist/native -czf dist/PetIslandCircus-linux-x64.tar.gz PetIslandCircus
+
+      - name: Package Windows app-image
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/native | Out-Null
+          $iconArgs = @()
+          if (Get-Command magick -ErrorAction SilentlyContinue) {
+            magick assets/icon.png -define icon:auto-resize=256,128,64,48,32,16 build/icon.ico
+            if (Test-Path build/icon.ico) {
+              $iconArgs = @("--icon", "build/icon.ico")
+            }
+          }
+          $jpackageArgs = @(
+            "--type", "app-image",
+            "--name", "PetIslandCircus",
+            "--input", "build/jpackage-input",
+            "--main-jar", "PetIslandCircus-universal.jar",
+            "--main-class", "SwingMain",
+            "--java-options", "-Dfile.encoding=UTF-8",
+            "--add-modules", "java.desktop,java.logging",
+            "--app-version", "1.0.0",
+            "--dest", "dist/native"
+          ) + $iconArgs
+          & jpackage @jpackageArgs
+          if ($LASTEXITCODE -ne 0) {
+            throw "jpackage failed"
+          }
+          $appDir = Get-ChildItem -Path "dist/native" -Directory | Select-Object -First 1
+          if (-not $appDir) {
+            throw "app-image directory not found"
+          }
+          Compress-Archive -Path $appDir.FullName -DestinationPath "dist/PetIslandCircus-windows-x64.zip" -Force
+
+      - name: Package macOS dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/icon.iconset dist/native
+          sips -z 16 16 assets/icon.png --out build/icon.iconset/icon_16x16.png >/dev/null
+          sips -z 32 32 assets/icon.png --out build/icon.iconset/icon_16x16@2x.png >/dev/null
+          sips -z 32 32 assets/icon.png --out build/icon.iconset/icon_32x32.png >/dev/null
+          sips -z 64 64 assets/icon.png --out build/icon.iconset/icon_32x32@2x.png >/dev/null
+          sips -z 128 128 assets/icon.png --out build/icon.iconset/icon_128x128.png >/dev/null
+          sips -z 256 256 assets/icon.png --out build/icon.iconset/icon_128x128@2x.png >/dev/null
+          sips -z 256 256 assets/icon.png --out build/icon.iconset/icon_256x256.png >/dev/null
+          sips -z 512 512 assets/icon.png --out build/icon.iconset/icon_256x256@2x.png >/dev/null
+          sips -z 512 512 assets/icon.png --out build/icon.iconset/icon_512x512.png >/dev/null
+          sips -z 1024 1024 assets/icon.png --out build/icon.iconset/icon_512x512@2x.png >/dev/null
+          ICON_ARGS=()
+          if iconutil -c icns build/icon.iconset -o build/icon.icns; then
+            ICON_ARGS=(--icon build/icon.icns)
+          fi
+          jpackage \
+            --type dmg \
+            --name PetIslandCircus \
+            --input build/jpackage-input \
+            --main-jar PetIslandCircus-universal.jar \
+            --main-class SwingMain \
+            --java-options "-Dfile.encoding=UTF-8" \
+            --add-modules java.desktop,java.logging \
+            --app-version 1.0.0 \
+            --dest dist/native \
+            --mac-package-identifier com.petisland.circus \
+            "${ICON_ARGS[@]}"
+          mv dist/native/*.dmg dist/PetIslandCircus-macos-arm64.dmg
+
+      - name: Upload native package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: code/yj28/dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    needs:
+      - build-universal
+      - package-native
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.version || github.ref_name }}"
+          echo "Release tag: $TAG"
+          ls -lh release-assets
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Pet Island Circus $TAG" \
+              --generate-notes
+          fi
