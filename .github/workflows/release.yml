@@ -15,10 +15,6 @@ on:
 permissions:
   contents: write
 
-defaults:
-  run:
-    working-directory: code/yj28
-
 jobs:
   build-universal:
     runs-on: ubuntu-latest
@@ -56,7 +52,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: universal-jar
-          path: code/yj28/dist/PetIslandCircus-universal.jar
+          path: dist/PetIslandCircus-universal.jar
           if-no-files-found: error
 
   package-native:
@@ -89,7 +85,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: universal-jar
-          path: code/yj28/build/jpackage-input
+          path: build/jpackage-input
 
       - name: Package Linux app-image
         if: runner.os == 'Linux'
@@ -197,7 +193,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: code/yj28/dist/${{ matrix.file }}
+          path: dist/${{ matrix.file }}
           if-no-files-found: error
 
   release:
